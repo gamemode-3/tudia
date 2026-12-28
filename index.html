@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Day Planner</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-header">
+        <div class="header-main">
+          <h1 id="day-title" class="day-title">Today</h1>
+          <p id="day-stats" class="day-stats"></p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btn-sample" class="btn btn-subtle">
+            Load sample
+          </button>
+          <button type="button" id="btn-clear" class="btn btn-subtle" hidden>
+            Clear day
+          </button>
+        </div>
+      </header>
+
+      <main class="planner-shell">
+        <section
+          id="timeline"
+          class="timeline"
+          aria-label="Single day timeline"
+        ></section>
+        <p class="footer-hint">
+          Click task to edit &middot; Drag task or gap to place &middot; Slide left while dragging for precision
+        </p>
+      </main>
+    </div>
+
+    <dialog id="task-dialog" class="task-dialog" aria-labelledby="dialog-title">
+      <form id="task-form" class="dialog-form" novalidate>
+        <header class="dialog-header">
+          <h2 id="dialog-title" class="dialog-title">Add task</h2>
+          <button
+            type="button"
+            id="btn-dialog-close"
+            class="icon-close-btn"
+            aria-label="Close dialog"
+          >
+            &times;
+          </button>
+        </header>
+
+        <div class="dialog-body">
+          <div class="field-group">
+            <label for="field-name" class="field-label">Name</label>
+            <input
+              id="field-name"
+              name="name"
+              type="text"
+              class="field-input"
+              placeholder="e.g. Deep work"
+              autocomplete="off"
+              required
+            />
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="field-icon" class="field-label">Icon</label>
+              <button
+                type="button"
+                id="btn-toggle-icons"
+                class="link-toggle-btn"
+                aria-expanded="false"
+                aria-controls="icon-grid-panel"
+              >
+                More icons &#9662;
+              </button>
+            </div>
+
+            <div
+              id="icon-recent-row"
+              class="icon-picker-row"
+              role="group"
+              aria-label="Recent and suggested icons"
+            ></div>
+
+            <div
+              id="icon-grid-panel"
+              class="icon-grid-panel"
+              role="group"
+              aria-label="All curated icons"
+              hidden
+            ></div>
+
+            <div class="icon-input-row">
+              <input
+                id="field-icon"
+                name="icon"
+                type="text"
+                class="field-input icon-custom-input"
+                placeholder="Custom symbol or emoji…"
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="btn-clear-icon"
+                class="btn-icon-clear"
+                title="Clear icon"
+                aria-label="Clear icon"
+                hidden
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field-group">
+              <label for="field-start" class="field-label">Start time</label>
+              <input
+                id="field-start"
+                name="start"
+                type="time"
+                step="60"
+                class="field-input tabular"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="field-duration" class="field-label">Duration</label>
+              <input
+                id="field-duration"
+                name="duration"
+                type="text"
+                class="field-input tabular"
+                placeholder="1:30 or 45m"
+                autocomplete="off"
+                required
+              />
+              <span id="duration-hint" class="field-hint"></span>
+            </div>
+          </div>
+
+          <div id="dialog-error" class="dialog-error" role="alert" hidden>
+            <span id="dialog-error-text"></span>
+            <button
+              type="button"
+              id="btn-fit-max"
+              class="fit-max-btn"
+              hidden
+            ></button>
+          </div>
+        </div>
+
+        <footer class="dialog-footer">
+          <button
+            type="button"
+            id="btn-delete"
+            class="btn btn-danger"
+            hidden
+          >
+            Delete
+          </button>
+          <div class="footer-spacer"></div>
+          <button type="button" id="btn-cancel" class="btn btn-ghost">
+            Cancel
+          </button>
+          <button type="submit" id="btn-save" class="btn btn-primary">
+            Add task
+          </button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="fit-dialog" class="task-dialog fit-dialog" aria-labelledby="fit-dialog-title">
+      <div class="dialog-form">
+        <header class="dialog-header">
+          <h2 id="fit-dialog-title" class="dialog-title">Gap is too small</h2>
+        </header>
+        <div class="dialog-body">
+          <p id="fit-dialog-text" class="fit-dialog-text"></p>
+        </div>
+        <footer class="dialog-footer">
+          <div class="footer-spacer"></div>
+          <button type="button" id="btn-fit-undo" class="btn btn-ghost">
+            Undo
+          </button>
+          <button type="button" id="btn-fit-resize" class="btn btn-primary">
+            Resize to fit
+          </button>
+        </footer>
+      </div>
+    </dialog>
+
+    <script src="dist/app.js" defer></script>
+  </body>
+</html>
