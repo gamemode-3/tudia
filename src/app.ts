@@ -19,6 +19,8 @@
   const DRAG_THRESHOLD_PX = 4;
   const PRECISION_DEADZONE_PX = 8;
   const RECENT_ICON_LIMIT = 8;
+  const DIALOG_MORPH_DURATION_MS = 420;
+  const DIALOG_MORPH_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
 
   const DEFAULT_SUGGESTED_ICONS: ReadonlyArray<string> = [
     "☕", "✦", "💻", "💬", "🍜", "🏃", "📖", "◆",
@@ -827,7 +829,6 @@
   const iconRecentRowEl = requireEl<HTMLDivElement>("icon-recent-row");
   const iconGridPanelEl = requireEl<HTMLDivElement>("icon-grid-panel");
   const fieldIconEl = requireEl<HTMLInputElement>("field-icon");
-  const btnClearIconEl = requireEl<HTMLButtonElement>("btn-clear-icon");
   const fieldStartEl = requireEl<HTMLInputElement>("field-start");
   const fieldDurationEl = requireEl<HTMLInputElement>("field-duration");
   const durationHintEl = requireEl<HTMLSpanElement>("duration-hint");
@@ -855,6 +856,9 @@
   let gapDrag: GapDragSession | null = null;
   let taskDrag: TaskDragSession | null = null;
   let isComposingIcon = false;
+  let dialogMorphAnimations: Animation[] = [];
+  let dialogMorphLabelEl: HTMLDivElement | null = null;
+  let dialogMorphSourceEl: HTMLButtonElement | null = null;
   let renderedRows: Array<{ segment: TimelineSegment; el: HTMLElement }> = [];
 
   // ---------------------------------------------------------------------------
@@ -1094,7 +1098,7 @@
           kind: "create",
           defaultStartMin: gap.startMin,
           defaultDurationMin: defaultDurationForSlot(gap.startMin, gap.endMin),
-        });
+        }, addBtn);
       }
     });
 
@@ -1109,12 +1113,17 @@
 
     for (const segment of segments) {
       let el: HTMLElement;
-      if (segment.kind === "start" || segment.kind === "end") {
-        el = renderBoundaryRow(segment);
-      } else if (segment.kind === "task") {
-        el = renderTaskRow(segment);
-      } else {
-        el = renderGapRow(segment);
+      switch (segment.kind) {
+        case "start":
+        case "end":
+          el = renderBoundaryRow(segment);
+          break;
+        case "task":
+          el = renderTaskRow(segment);
+          break;
+        case "gap":
+          el = renderGapRow(segment);
+          break;
       }
       renderedRows.push({ segment, el });
       fragment.appendChild(el);
@@ -1229,7 +1238,7 @@
       kind: "create",
       defaultStartMin: startMin,
       defaultDurationMin,
-    });
+    }, session.btnEl);
   }
 
   function onGapPointerCancel(event: PointerEvent): void {
@@ -1566,7 +1575,6 @@
 
   function updateIconSelectionUI(): void {
     const single = takeSingleIcon(fieldIconEl.value);
-    btnClearIconEl.hidden = !single;
 
     const tiles = dialogEl.querySelectorAll<HTMLButtonElement>(".icon-tile");
     tiles.forEach((tile) => {
@@ -1652,7 +1660,216 @@
     }
   }
 
-  function openDialog(mode: DialogMode): void {
+  function finishDialogMorph(preserveFinalPosition = false): void {
+    if (preserveFinalPosition) {
+      const rect = dialogEl.getBoundingClientRect();
+      dialogEl.style.position = "fixed";
+      dialogEl.style.margin = "0";
+      dialogEl.style.left = `${rect.left}px`;
+      dialogEl.style.top = `${rect.top}px`;
+      dialogEl.style.width = `${rect.width}px`;
+      dialogEl.style.height = `${rect.height}px`;
+      dialogEl.style.maxWidth = "none";
+      dialogEl.style.maxHeight = "none";
+    }
+
+    for (const animation of dialogMorphAnimations) {
+      animation.cancel();
+    }
+    dialogMorphAnimations = [];
+    dialogMorphLabelEl?.remove();
+    dialogMorphLabelEl = null;
+    dialogEl.classList.remove("is-morphing");
+
+    if (!preserveFinalPosition) {
+      dialogMorphSourceEl?.classList.remove("is-dialog-open-source");
+      dialogMorphSourceEl = null;
+      for (const property of ["position", "left", "top", "width", "height"]) {
+        formEl.style.removeProperty(property);
+      }
+      for (const property of [
+        "position",
+        "margin",
+        "left",
+        "top",
+        "width",
+        "height",
+        "max-width",
+        "max-height",
+      ]) {
+        dialogEl.style.removeProperty(property);
+      }
+    }
+  }
+
+  function focusDialogForMode(mode: DialogMode): void {
+    if (mode.kind === "edit-start" || mode.kind === "edit-end") {
+      fieldStartEl.focus();
+    } else {
+      fieldNameEl.focus();
+      if (mode.kind === "edit-task") {
+        fieldNameEl.select();
+      }
+    }
+  }
+
+  function animateDialogFromButton(
+    trigger: HTMLButtonElement,
+    mode: DialogMode,
+  ): void {
+    const start = trigger.getBoundingClientRect();
+    finishDialogMorph();
+    dialogMorphSourceEl = trigger;
+    trigger.classList.add("is-dialog-open-source");
+    if (
+      start.width <= 0 ||
+      start.height <= 0 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      focusDialogForMode(mode);
+      return;
+    }
+
+    const triggerStyle = getComputedStyle(trigger);
+    const end = dialogEl.getBoundingClientRect();
+    const endForm = formEl.getBoundingClientRect();
+    const dialogStyle = getComputedStyle(dialogEl);
+    const label = document.createElement("div");
+    label.className = "dialog-morph-label";
+    label.setAttribute("aria-hidden", "true");
+    label.textContent = trigger.textContent?.trim() || "Add task";
+    label.style.color = triggerStyle.color;
+    label.style.fontFamily = triggerStyle.fontFamily;
+    label.style.fontSize = triggerStyle.fontSize;
+    label.style.fontWeight = triggerStyle.fontWeight;
+    label.style.letterSpacing = triggerStyle.letterSpacing;
+    dialogMorphLabelEl = label;
+    dialogEl.prepend(label);
+    dialogEl.classList.add("is-morphing");
+
+    const startBackground = triggerStyle.backgroundColor;
+    const endBackground = dialogStyle.backgroundColor;
+    const startShadow = triggerStyle.boxShadow;
+    const endShadow = dialogStyle.boxShadow;
+    const startBorder = triggerStyle.borderColor;
+    const endBorder = dialogStyle.borderColor;
+
+    dialogEl.style.position = "fixed";
+    dialogEl.style.margin = "0";
+    dialogEl.style.left = `${start.left}px`;
+    dialogEl.style.top = `${start.top}px`;
+    dialogEl.style.width = `${start.width}px`;
+    dialogEl.style.height = `${start.height}px`;
+    dialogEl.style.maxWidth = "none";
+    dialogEl.style.maxHeight = "none";
+    formEl.style.position = "fixed";
+    formEl.style.left = `${endForm.left}px`;
+    formEl.style.top = `${endForm.top}px`;
+    formEl.style.width = `${endForm.width}px`;
+    formEl.style.height = `${endForm.height}px`;
+
+    const shapeAnimation = dialogEl.animate(
+      [
+        {
+          left: `${start.left}px`,
+          top: `${start.top}px`,
+          width: `${start.width}px`,
+          height: `${start.height}px`,
+          borderRadius: triggerStyle.borderRadius,
+          backgroundColor: startBackground,
+          borderColor: startBorder,
+          boxShadow: startShadow,
+        },
+        {
+          left: `${end.left}px`,
+          top: `${end.top}px`,
+          width: `${end.width}px`,
+          height: `${end.height}px`,
+          borderRadius: dialogStyle.borderRadius,
+          backgroundColor: endBackground,
+          borderColor: endBorder,
+          boxShadow: endShadow,
+        },
+      ],
+      {
+        duration: DIALOG_MORPH_DURATION_MS,
+        easing: DIALOG_MORPH_EASING,
+        fill: "both",
+      },
+    );
+    const labelAnimation = label.animate(
+      [
+        { opacity: 1, transform: "scale(1)", offset: 0 },
+        { opacity: 1, transform: "scale(1.05)", offset: 0.1 },
+        { opacity: 0, transform: "scale(1.03)", offset: 0.21 },
+        { opacity: 0, transform: "scale(1.03)", offset: 1 },
+      ],
+      {
+        duration: DIALOG_MORPH_DURATION_MS,
+        easing: "linear",
+        fill: "both",
+      },
+    );
+    const formAnimation = formEl.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 0, offset: 0.14 },
+        { opacity: 1, offset: 0.25 },
+        { opacity: 1, offset: 1 },
+      ],
+      {
+        duration: DIALOG_MORPH_DURATION_MS,
+        easing: "linear",
+        fill: "both",
+      },
+    );
+    const formPositionAnimation = formEl.animate(
+      [
+        {
+          transform: `translate(${start.left - endForm.left}px, ${
+            start.top - endForm.top
+          }px) scale(0.98)`,
+        },
+        { transform: "translate(0px, 0px) scale(1)" },
+      ],
+      {
+        duration: DIALOG_MORPH_DURATION_MS,
+        easing: DIALOG_MORPH_EASING,
+        fill: "both",
+      },
+    );
+    const formClipAnimation = formEl.animate(
+      [
+        {
+          clipPath: `inset(0px ${endForm.width - start.width}px ${
+            endForm.height - start.height
+          }px 0px)`,
+        },
+        { clipPath: "inset(0px)" },
+      ],
+      {
+        duration: DIALOG_MORPH_DURATION_MS,
+        easing: DIALOG_MORPH_EASING,
+        fill: "both",
+      },
+    );
+    dialogMorphAnimations = [
+      shapeAnimation,
+      labelAnimation,
+      formAnimation,
+      formPositionAnimation,
+      formClipAnimation,
+    ];
+    focusDialogForMode(mode);
+    shapeAnimation.onfinish = () => {
+      finishDialogMorph(true);
+    };
+  }
+
+  function openDialog(
+    mode: DialogMode,
+    morphFrom?: HTMLButtonElement,
+  ): void {
     dialogMode = mode;
     clearDialogError();
     setIconGridExpanded(false);
@@ -1703,22 +1920,20 @@
 
     if (!dialogEl.open) {
       dialogEl.showModal();
-    }
-
-    if (mode.kind === "edit-start" || mode.kind === "edit-end") {
-      fieldStartEl.focus();
-    } else {
-      fieldNameEl.focus();
-      if (mode.kind === "edit-task") {
-        fieldNameEl.select();
+      if (morphFrom && mode.kind === "create") {
+        animateDialogFromButton(morphFrom, mode);
+        return;
       }
     }
+
+    focusDialogForMode(mode);
   }
 
   function closeDialog(): void {
     dialogMode = null;
     clearDialogError();
     if (dialogEl.open) {
+      finishDialogMorph();
       dialogEl.close();
     }
   }
@@ -1855,12 +2070,6 @@
     setIconGridExpanded(iconGridPanelEl.hidden);
   });
 
-  btnClearIconEl.addEventListener("click", () => {
-    fieldIconEl.value = "";
-    updateIconSelectionUI();
-    fieldIconEl.focus();
-  });
-
   btnFitMaxEl.addEventListener("click", () => {
     if (activeFitMaxMin === null) return;
     fieldDurationEl.value = formatDurationInput(activeFitMaxMin);
@@ -1897,6 +2106,8 @@
     pendingFitMove = null;
   });
 
+  fieldIconEl.addEventListener("focus", () => fieldIconEl.select());
+  fieldIconEl.addEventListener("click", () => fieldIconEl.select());
   fieldIconEl.addEventListener("compositionstart", () => {
     isComposingIcon = true;
   });
@@ -1923,6 +2134,7 @@
   });
 
   dialogEl.addEventListener("close", () => {
+    finishDialogMorph();
     dialogMode = null;
   });
 

@@ -423,7 +423,7 @@ body {
   padding: 0 10px;
   height: 21px;
   line-height: 19px;
-  border-radius: 999px;
+  border-radius: 10.5px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -441,6 +441,10 @@ body {
 
 .gap-add-btn.is-dragging {
   opacity: 0;
+}
+
+.gap-add-btn.is-dialog-open-source {
+  visibility: hidden;
 }
 
 .gap-duration {
@@ -574,6 +578,25 @@ body {
   box-shadow: var(--shadow-lg);
 }
 
+.task-dialog.is-morphing {
+  overflow: hidden;
+}
+
+.task-dialog.is-morphing .dialog-form {
+  opacity: 0;
+  transform: scale(0.98);
+  transform-origin: top left;
+}
+
+.dialog-morph-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .fit-dialog {
   width: min(360px, calc(100vw - 32px));
 }
@@ -592,6 +615,22 @@ body {
 .task-dialog::backdrop {
   background: rgba(24, 24, 27, 0.32);
   backdrop-filter: blur(2px);
+}
+
+.task-dialog.is-morphing::backdrop {
+  animation: task-dialog-morph-backdrop 420ms cubic-bezier(0.16, 1, 0.3, 1)
+    both;
+}
+
+@keyframes task-dialog-morph-backdrop {
+  from {
+    background: rgba(24, 24, 27, 0);
+    backdrop-filter: blur(0);
+  }
+  to {
+    background: rgba(24, 24, 27, 0.32);
+    backdrop-filter: blur(2px);
+  }
 }
 
 .dialog-form {
@@ -698,11 +737,14 @@ body {
 
 .icon-tile {
   appearance: none;
+  box-sizing: border-box;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--ink);
   width: 100%;
   aspect-ratio: 1 / 1;
+  min-width: 0;
+  min-height: 0;
   border-radius: var(--radius-sm);
   font-size: 16px;
   line-height: 1;
@@ -781,31 +823,6 @@ body {
 .icon-custom-input {
   height: 34px;
   font-size: 13px;
-}
-
-.btn-icon-clear {
-  appearance: none;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-muted);
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-sm);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-}
-
-.btn-icon-clear:hover {
-  color: var(--ink);
-  background: var(--surface-muted);
-}
-
-.btn-icon-clear[hidden] {
-  display: none;
 }
 
 .field-input {
